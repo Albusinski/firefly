@@ -1,38 +1,40 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'package:firefly/CustomUI/Avatar.dart';
 import 'package:firefly/Model/ChatModel.dart';
+import 'package:firefly/Model/models.dart';
 import 'package:firefly/Screens/chatscreen.dart';
+import 'package:firefly/Screens/creategroupscreen.dart';
+import 'package:firefly/Services/Format.dart';
+import 'package:firefly/Services/Permissions.dart';
+import 'package:firefly/data/db/database.dart';
+import 'package:firefly/data/messenger.dart';
+import 'package:firefly/data/providers.dart';
 
 class _Person {
+  final String id;
   final String name;
   final String subtitle;
-  const _Person(this.name, this.subtitle);
+  final Uint8List? avatar;
+  final NearbyPeer? peer;
+  const _Person(this.id, this.name, this.subtitle, {this.avatar, this.peer});
 }
 
-class NewChatScreen extends StatefulWidget {
+class NewChatScreen extends ConsumerStatefulWidget {
   const NewChatScreen({super.key});
 
   @override
-  State<NewChatScreen> createState() => _NewChatScreenState();
+  ConsumerState<NewChatScreen> createState() => _NewChatScreenState();
 }
 
-class _NewChatScreenState extends State<NewChatScreen>
+class _NewChatScreenState extends ConsumerState<NewChatScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _radar;
-
-  // --- DANE TESTOWE ---
-  final List<_Person> _connected = const [
-    _Person("Aurelian Kowal", "Connected · tap to chat"),
-  ];
-  final List<_Person> _nearby = const [
-    _Person("Marek", "Firefly · FF-A1B2"),
-    _Person("Ola", "Firefly · FF-C3D4"),
-    _Person("Pixel 7", "Wi-Fi Direct device"),
-  ];
-  final List<_Person> _saved = const [
-    _Person("Aurelian Kowalnikow", "Last seen yesterday"),
-  ];
-
-  _Person? _connecting; // osoba, z którą właśnie "się łączymy"
+  late final Messenger _messenger;
+  bool _permitted = true;
 
   @override
   void initState() {
@@ -41,21 +43,33 @@ class _NewChatScreenState extends State<NewChatScreen>
       vsync: this,
       duration: const Duration(seconds: 3),
     )..repeat();
+
+    _messenger = ref.read(messengerProvider.notifier);
+    Future<void>(() async {
+      final ok = await requestP2pPermissions();
+      if (mounted) setState(() => _permitted = ok);
+      if (ok) await _messenger.startDiscovery();
+    });
   }
 
   @override
   void dispose() {
+    // to tu musi byc bp nie bedzie dzialac
     _radar.dispose();
+    _messenger.stopDiscovery();
     super.dispose();
   }
 
-  void _openChat(_Person p) {
+  Future<void> _openChat(_Person p) async {
+    await _messenger.openDirect(p.id);
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (context) => Chatscreen(
-          convId: p.name,
+          convId: p.id,
           chatModel: ChatModel(
+            id: p.id,
             name: p.name,
             isGroup: false,
             currentMessage: "",
@@ -66,21 +80,73 @@ class _NewChatScreenState extends State<NewChatScreen>
     );
   }
 
-  /// Symulacja łączenia – później zastąpisz to prawdziwym P2P
-  Future<void> _connectTo(_Person p) async {
-    setState(() => _connecting = p);
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (!mounted || _connecting != p) return; // anulowano
-    _connecting = null;
-    _openChat(p);
+  Future<void> _restartDiscovery() async {
+    // await _messenger.stopDiscovery();
+    // nie wiem cos tego typu
+    // await _messenger.startDiscovery();
   }
 
-  void _cancelConnect() => setState(() => _connecting = null);
+  // Future<void> _fixProblem() async {
+  //   if (!_permitted) {
+  //     final ok = await requestP2pPermissions();
+  //     if (!mounted) return;
+  //     setState(() => _permitted = ok);
+  //     if (ok) await _messenger.startDiscovery();
+  //   } else {
+  //     await _messenger.openWifiSettings();
+  //   }
+  // }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final bottom = MediaQuery.paddingOf(context).bottom;
+
+    final ms = ref.watch(messengerProvider);
+    final contacts = ref.watch(contactsProvider).value ?? const <ContactRow>[];
+
+    ref.listen<String?>(messengerProvider.select((m) => m.justConnected), (_, next) {
+      if (next != null) {
+        _messenger.consumeJustConnected();
+        final c = contacts.where((x) => x.id == next);
+        final name = c.isNotEmpty && c.first.username.isNotEmpty ? c.first.username : 'FF-${shortId(next)}';
+        _openChat(_Person(next, name, ''));
+      }
+    });
+
+    String nameOf(ContactRow x) => x.username.isEmpty ? 'FF-${shortId(x.id)}' : x.username;
+
+    final connected = [
+      for (final x in contacts)
+        if (ms.online.contains(x.id))
+          _Person(x.id, nameOf(x), "Connected · tap to chat", avatar: x.avatar),
+    ];
+    final nearby = [
+      for (final p in ms.nearby)
+        if (p.fireflyId == null || !ms.online.contains(p.fireflyId))
+          _Person(
+            p.fireflyId ?? p.address,
+            p.displayName,
+            p.isFirefly ? "Firefly · ${shortId(p.fireflyId!)}" : "Wi-Fi Direct device",
+            peer: p,
+          ),
+    ];
+    final saved = [
+      for (final x in contacts)
+        if (!ms.online.contains(x.id) && x.id != ms.myId && !x.blocked)
+          _Person(x.id, nameOf(x), lastSeenText(x.lastSeen), avatar: x.avatar),
+    ];
+
+    final busy = ms.phase != LinkPhase.idle;
+    final failed = ms.phase == LinkPhase.failed;
+
+    final headline = !_permitted
+        ? "Permission needed"
+        : !ms.wifiEnabled
+        ? "Wi-Fi is off"
+        : ms.discovering
+        ? "Looking for people nearby…"
+        : "Discovery paused";
 
     return Scaffold(
       appBar: AppBar(
@@ -92,7 +158,7 @@ class _NewChatScreenState extends State<NewChatScreen>
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: () {}, // tu później: restart wyszukiwania
+            onPressed: _restartDiscovery,
           ),
         ],
       ),
@@ -100,16 +166,17 @@ class _NewChatScreenState extends State<NewChatScreen>
         children: [
           ListView(
             padding: EdgeInsets.only(
-              bottom: bottom + (_connecting != null ? 150 : 40),
+              bottom: bottom + (busy ? 150 : 40),
             ),
             children: [
               const SizedBox(height: 16),
+              //  ms.discovering && ms.wifiEnabled && _permitted w przyszlosci moze nie wiem zaleznie od stanu
               Center(child: _buildRadar(scheme)),
               const SizedBox(height: 8),
-              const Center(
+              Center(
                 child: Text(
-                  "Looking for people nearby…",
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  headline,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                 ),
               ),
               Padding(
@@ -120,8 +187,19 @@ class _NewChatScreenState extends State<NewChatScreen>
                   style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
                 ),
               ),
+              if (!_permitted || !ms.wifiEnabled)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 80),
+                  child: Center(
+                    child: FilledButton.icon(
+                      onPressed: () {},
+                      // _fixProblem
+                      icon: Icon(!_permitted ? Icons.shield_rounded : Icons.wifi_rounded),
+                      label: Text(!_permitted ? "Grant permission" : "Wi-Fi settings"),
+                    ),
+                  ),
+                ),
 
-              // --- NEW GROUP ---
               ListTile(
                 leading: CircleAvatar(
                   radius: 26,
@@ -131,12 +209,15 @@ class _NewChatScreenState extends State<NewChatScreen>
                 title: const Text("New group"),
                 subtitle: const Text("Chat with several people at once"),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {}, // tu później: ekran tworzenia grupy
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CreateGroupScreen()),
+                ),
               ),
 
-              if (_connected.isNotEmpty) ...[
+              if (connected.isNotEmpty) ...[
                 const _SectionHeader("CONNECTED"),
-                for (final p in _connected)
+                for (final p in connected)
                   _PersonTile(
                     person: p,
                     online: true,
@@ -145,22 +226,14 @@ class _NewChatScreenState extends State<NewChatScreen>
                   ),
               ],
 
-              if (_nearby.isNotEmpty) ...[
+              if (nearby.isNotEmpty) ...[
                 const _SectionHeader("NEARBY"),
-                for (final p in _nearby)
-                  _PersonTile(
-                    person: p,
-                    online: false,
-                    trailing: FilledButton(
-                      onPressed: _connecting == null ? () => _connectTo(p) : null,
-                      child: const Text("Connect"),
-                    ),
-                  ),
+                for (final p in nearby) _nearbyTile(p, busy),
               ],
 
-              if (_saved.isNotEmpty) ...[
+              if (saved.isNotEmpty) ...[
                 const _SectionHeader("SAVED CONTACTS"),
-                for (final p in _saved)
+                for (final p in saved)
                   _PersonTile(
                     person: p,
                     online: false,
@@ -171,8 +244,7 @@ class _NewChatScreenState extends State<NewChatScreen>
             ],
           ),
 
-          // --- DOLNA KARTA "CONNECTING" ---
-          if (_connecting != null)
+          if (busy)
             Positioned(
               left: 14,
               right: 14,
@@ -186,18 +258,23 @@ class _NewChatScreenState extends State<NewChatScreen>
                   padding: const EdgeInsets.all(20),
                   child: Row(
                     children: [
-                      const SizedBox(
-                        width: 26,
-                        height: 26,
-                        child: CircularProgressIndicator(strokeWidth: 2.6),
-                      ),
+                      if (failed)
+                        Icon(Icons.error_outline_rounded, color: scheme.error, size: 28)
+                      else
+                        const SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CircularProgressIndicator(strokeWidth: 2.6),
+                        ),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              "Connecting to ${_connecting!.name}",
+                              failed
+                                  ? "Connection failed"
+                                  : "Connecting${ms.connectingTo != null ? ' to ${ms.connectingTo}' : ''}",
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
@@ -205,7 +282,7 @@ class _NewChatScreenState extends State<NewChatScreen>
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              "They will see an invitation to accept.",
+                              ms.phaseMessage ?? "They will see an invitation to accept.",
                               style: TextStyle(
                                 fontSize: 12,
                                 color: scheme.onSurfaceVariant,
@@ -216,8 +293,8 @@ class _NewChatScreenState extends State<NewChatScreen>
                       ),
                       const SizedBox(width: 10),
                       OutlinedButton(
-                        onPressed: _cancelConnect,
-                        child: const Text("Cancel"),
+                        onPressed: failed ? _messenger.dismissPhase : _messenger.cancelConnect,
+                        child: Text(failed ? "Dismiss" : "Cancel"),
                       ),
                     ],
                   ),
@@ -229,7 +306,33 @@ class _NewChatScreenState extends State<NewChatScreen>
     );
   }
 
-  /// Animowany radar: 3 rozchodzące się fale + ikona na środku
+  Widget _nearbyTile(_Person p, bool busy) {
+    final peer = p.peer!;
+    final scheme = Theme.of(context).colorScheme;
+    final unavailable = peer.status == 4;
+    final invited = peer.status == 1;
+
+    Widget trailing;
+    if (unavailable) {
+      trailing = Text("Busy", style: TextStyle(color: scheme.onSurfaceVariant));
+    } else if (invited) {
+      trailing = Text(
+        "Invited",
+        style: TextStyle(color: scheme.secondary, fontWeight: FontWeight.w700),
+      );
+    } else {
+      trailing = FilledButton(
+        onPressed: busy ? null : () => _messenger.connectTo(peer),
+        child: const Text("Connect"),
+      );
+    }
+
+    return Opacity(
+      opacity: unavailable ? 0.45 : 1,
+      child: _PersonTile(person: p, online: false, trailing: trailing),
+    );
+  }
+
   Widget _buildRadar(ColorScheme scheme) {
     const size = 220.0;
     return SizedBox(
@@ -266,7 +369,7 @@ class _NewChatScreenState extends State<NewChatScreen>
   }
 
   Widget _wave(double t, double maxSize, ColorScheme scheme) {
-    final d = 84 + (maxSize - 84) * t;
+    final d = 120 + (maxSize - 87) * t;
     return Container(
       width: d,
       height: d,
@@ -274,7 +377,7 @@ class _NewChatScreenState extends State<NewChatScreen>
         shape: BoxShape.circle,
         border: Border.all(
           color: scheme.primary.withValues(alpha: (1 - t) * 0.5),
-          width: 2,
+          width: 120,
         ),
       ),
     );
@@ -321,24 +424,12 @@ class _PersonTile extends StatelessWidget {
     return ListTile(
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
-      leading: Stack(
-        children: [
-          const CircleAvatar(radius: 26, child: Icon(Icons.person_rounded)),
-          if (online)
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: Container(
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: Colors.green,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: scheme.surface, width: 2),
-                ),
-              ),
-            ),
-        ],
+      leading: FireflyAvatar(
+        id: person.id,
+        name: person.name,
+        bytes: person.avatar,
+        online: online,
+        size: 52,
       ),
       title: Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(

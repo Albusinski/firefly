@@ -1,4 +1,3 @@
-import 'package:firefly/Pages/SettingsAppearance.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SettingsTile extends StatelessWidget {

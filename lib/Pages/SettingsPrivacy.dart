@@ -1,57 +1,25 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:firefly/Services/Format.dart';
 import 'package:firefly/Services/SettingsService.dart';
+import 'package:firefly/data/db/database.dart';
+import 'package:firefly/data/providers.dart';
 
-// Tymczasowy model zablokowanego kontaktu (do podmiany na prawdziwy)
-class _BlockedContact {
-  final String id;
-  final String name;
-
-  const _BlockedContact(this.id, this.name);
-}
-
-class SettingsPrivacy extends StatefulWidget {
+class SettingsPrivacy extends ConsumerStatefulWidget {
   const SettingsPrivacy({super.key});
 
   @override
-  State<SettingsPrivacy> createState() => _SettingsPrivacyState();
+  ConsumerState<SettingsPrivacy> createState() => _SettingsPrivacyState();
 }
 
-class _SettingsPrivacyState extends State<SettingsPrivacy> {
-  // --- DANE TESTOWE ---
-  final List<_BlockedContact> _blocked = [
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-A1B2", "Marek"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-    const _BlockedContact("FF-C3D4", "Ola"),
-  ];
-
-  void _unblock(_BlockedContact x) {
-    setState(() => _blocked.remove(x));
-    // tu później: msgr.setBlocked(x.id, false)
-  }
-
+class _SettingsPrivacyState extends ConsumerState<SettingsPrivacy> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final msgr = ref.read(messengerProvider.notifier);
+    final blocked = (ref.watch(contactsProvider).value ?? const <ContactRow>[])
+        .where((x) => x.blocked)
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -83,11 +51,10 @@ class _SettingsPrivacyState extends State<SettingsPrivacy> {
               title: const Text("Share bio and photo"),
               subtitle: const Text("Sent to peers when you connect"),
               value: settings.shareProfile,
-              onChanged: (v) {
-                setState(() {
-                  settings.set('shareProfile', v);
-                });
-                // tu później: msgr.broadcastHello()
+              onChanged: (v) async {
+                await settings.set('shareProfile', v);
+                if (mounted) setState(() {});
+                await msgr.broadcastHello();
               },
             ),
             SwitchListTile(
@@ -95,17 +62,16 @@ class _SettingsPrivacyState extends State<SettingsPrivacy> {
               title: const Text("Visible to nearby devices"),
               subtitle: const Text("Advertise your name while discovery is on"),
               value: settings.discoverable,
-              onChanged: (v) {
-                setState(() {
-                  settings.set('discoverable', v);
-                });
-                // tu później: msgr.refreshAdvertisement()
+              onChanged: (v) async {
+                await settings.set('discoverable', v);
+                if (mounted) setState(() {});
+                await msgr.refreshAdvertisement();
               },
             ),
 
             // --- ZABLOKOWANI ---
             const _SectionHeader("BLOCKED"),
-            if (_blocked.isEmpty)
+            if (blocked.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
@@ -114,31 +80,34 @@ class _SettingsPrivacyState extends State<SettingsPrivacy> {
                 ),
               )
             else
-              for (final x in _blocked)
+              for (final x in blocked)
                 ListTile(
                   leading: Icon(Icons.block_rounded, color: scheme.error),
-                  title: Text(x.name, style: TextStyle(color: scheme.error)),
+                  title: Text(
+                    x.username.isEmpty ? 'FF-${shortId(x.id)}' : x.username,
+                    style: TextStyle(color: scheme.error),
+                  ),
                   trailing: OutlinedButton(
-                    onPressed: () => _unblock(x),
+                    onPressed: () => msgr.setBlocked(x.id, false),
                     child: const Text("Unblock"),
                   ),
                 ),
 
             // --- NOTKA O BEZPIECZEŃSTWIE ---
-            // Padding(
-            //   padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-            //   child: Text(
-            //     "How Firefly protects you: each device holds a private key in the Android Keystore. "
-            //     "Your FIREFLY ID is a hash of its public key, so it cannot be impersonated. "
-            //     "Every link is mutually authenticated, then encrypted with AES-256-GCM using fresh "
-            //     "ECDH keys, so past traffic stays safe even if a key leaks later.",
-            //     style: TextStyle(
-            //       fontSize: 12.5,
-            //       height: 1.5,
-            //       color: scheme.onSurfaceVariant,
-            //     ),
-            //   ),
-            // ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+              child: Text(
+                "How Firefly protects you: each device holds a private key in the Android Keystore. "
+                "Your FIREFLY ID is a hash of its public key, so it cannot be impersonated. "
+                "Every link is mutually authenticated, then encrypted with AES-256-GCM using fresh "
+                "ECDH keys, so past traffic stays safe even if a key leaks later.",
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           ],
         ),
       ),

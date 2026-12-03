@@ -1,37 +1,18 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-// Tymczasowy model kategorii plików (do podmiany na prawdziwy)
-class _Category {
-  final String name;
-  final IconData icon;
-  int bytes;
-  int count;
-  _Category(this.name, this.icon, this.bytes, this.count);
-}
+import 'package:firefly/data/StorageService.dart';
+import 'package:firefly/data/providers.dart';
 
-class SettingsStorage extends StatefulWidget {
+class SettingsStorage extends ConsumerStatefulWidget {
   const SettingsStorage({super.key});
 
   @override
-  State<SettingsStorage> createState() => _SettingsStorageState();
+  ConsumerState<SettingsStorage> createState() => _SettingsStorageState();
 }
 
-class _SettingsStorageState extends State<SettingsStorage> {
-  static const int _maxAgeDays = 30; // później: StorageService.maxAge.inDays
-
-  // --- DANE TESTOWE ---
-  final List<_Category> _cats = [
-    _Category("Photos", Icons.photo_rounded, 120 * 1024 * 1024, 84),
-    _Category("Videos", Icons.videocam_rounded, 340 * 1024 * 1024, 12),
-    _Category("Files", Icons.insert_drive_file_rounded, 45 * 1024 * 1024, 9),
-  ];
-
-  // "stare" pliki, które usunie przycisk "Remove files older than..."
-  int _oldCount = 7;
-  int _oldBytes = 60 * 1024 * 1024;
-
-  int get _totalBytes => _cats.fold(0, (a, c) => a + c.bytes);
-  int get _totalCount => _cats.fold(0, (a, c) => a + c.count);
+class _SettingsStorageState extends ConsumerState<SettingsStorage> {
+  static final int _maxAgeDays = StorageService.maxAge.inDays;
 
   String _fmt(int bytes) {
     if (bytes < 1024) return "$bytes B";
@@ -48,21 +29,11 @@ class _SettingsStorageState extends State<SettingsStorage> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  void _purgeExpired() {
-    // tu później: await storage.purgeExpired()
-    if (_oldCount == 0) {
-      _toast("Nothing to remove");
-      return;
-    }
-    final n = _oldCount;
-    setState(() {
-      // symulacja: stare pliki znikają z filmów
-      _cats[1].bytes = (_cats[1].bytes - _oldBytes).clamp(0, 1 << 40);
-      _cats[1].count = (_cats[1].count - n).clamp(0, 1 << 20);
-      _oldCount = 0;
-      _oldBytes = 0;
-    });
-    _toast("Removed $n files");
+  Future<void> _purgeExpired() async {
+    final n = await ref.read(storageProvider).purgeExpired();
+    ref.invalidate(storageUsageProvider);
+    if (!mounted) return;
+    _toast(n == 0 ? "Nothing to remove" : "Removed $n files");
   }
 
   Future<void> _clearCache() async {
@@ -91,22 +62,16 @@ class _SettingsStorageState extends State<SettingsStorage> {
     );
     if (ok != true || !mounted) return;
 
-    // tu później: await storage.clearCache()
-    final n = _totalCount;
-    setState(() {
-      for (final c in _cats) {
-        c.bytes = 0;
-        c.count = 0;
-      }
-      _oldCount = 0;
-      _oldBytes = 0;
-    });
+    final n = await ref.read(storageProvider).clearCache();
+    ref.invalidate(storageUsageProvider);
+    if (!mounted) return;
     _toast("Cleared $n files");
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final usage = ref.watch(storageUsageProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -121,25 +86,43 @@ class _SettingsStorageState extends State<SettingsStorage> {
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             // --- KARTA Z ZAJĘTOŚCIĄ ---
-            _UsageCard(
-              total: _fmt(_totalBytes),
-              totalCount: _totalCount,
-              rows: [
-                for (final c in _cats)
-                  _UsageRow(
-                    icon: c.icon,
-                    name: c.name,
-                    size: _fmt(c.bytes),
-                    count: c.count,
-                    fraction: _totalBytes == 0 ? 0 : c.bytes / _totalBytes,
-                  ),
-              ],
+            usage.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('$e'),
+              ),
+              data: (u) {
+                final total = u.total;
+                final cats = [
+                  (Icons.photo_rounded, "Photos", u.images, u.imageCount),
+                  (Icons.videocam_rounded, "Videos", u.videos, u.videoCount),
+                  (Icons.insert_drive_file_rounded, "Files", u.files, u.fileCount),
+                ];
+                return _UsageCard(
+                  total: _fmt(total),
+                  totalCount: u.cachedCount,
+                  rows: [
+                    for (final c in cats)
+                      _UsageRow(
+                        icon: c.$1,
+                        name: c.$2,
+                        size: _fmt(c.$3),
+                        count: c.$4,
+                        fraction: total == 0 ? 0 : c.$3 / total,
+                      ),
+                  ],
+                );
+              },
             ),
 
             // --- AKCJE ---
             ListTile(
               leading: const Icon(Icons.auto_delete_rounded),
-              title: const Text("Remove files older than $_maxAgeDays days"),
+              title: Text("Remove files older than $_maxAgeDays days"),
               subtitle: const Text("Runs automatically. Messages stay."),
               onTap: _purgeExpired,
             ),

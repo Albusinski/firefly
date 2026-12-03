@@ -12,6 +12,9 @@ class Homescreen extends StatefulWidget {
 class _HomescreenState extends State<Homescreen>
     with SingleTickerProviderStateMixin {
   late TabController _controller;
+  final _search = TextEditingController();
+  bool _searching = false;
+  String _q = '';
 
   @override
   void initState() {
@@ -26,6 +29,7 @@ class _HomescreenState extends State<Homescreen>
   @override
   void dispose() {
     _controller.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -35,7 +39,18 @@ class _HomescreenState extends State<Homescreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
+        title: _searching
+            ? TextField(
+          controller: _search,
+          autofocus: true,
+          onChanged: (v) => setState(() => _q = v),
+          decoration: const InputDecoration(
+            hintText: "Search chats",
+            border: InputBorder.none,
+            filled: false,
+          ),
+        )
+            : Text(
           "Firefly",
           style: TextStyle(
             fontSize: 18,
@@ -44,8 +59,18 @@ class _HomescreenState extends State<Homescreen>
         ),
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.search),
+            onPressed: () {
+              setState(() {
+                _searching = !_searching;
+                if (!_searching) {
+                  _search.clear();
+                  _q = '';
+                } else {
+                  _controller.animateTo(0);
+                }
+              });
+            },
+            icon: Icon(_searching ? Icons.close : Icons.search),
           ),
         ],
         bottom: TabBar(
@@ -61,9 +86,9 @@ class _HomescreenState extends State<Homescreen>
       ),
       body: TabBarView(
         controller: _controller,
-        children: const [
-          ChatPage(),
-          SettingsPage(),
+        children: [
+          ChatPage(query: _q),
+          const SettingsPage(),
         ],
       ),
     );

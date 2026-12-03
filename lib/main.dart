@@ -1,29 +1,51 @@
-import 'package:firefly/Pages/SettingsAppearance.dart';
-import 'package:firefly/Screens/chatscreen.dart';
-import 'package:firefly/Screens/homescreen.dart';
-import 'package:firefly/Screens/welcomescreen.dart';
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/services.dart';
-import 'theme.dart';
-import 'Services/SettingsService.dart';
 
-void main() async {
+import 'package:firefly/CustomUI/NoticeOverlay.dart';
+import 'package:firefly/Model/models.dart';
+import 'package:firefly/Screens/callscreen.dart';
+import 'package:firefly/Screens/homescreen.dart';
+import 'package:firefly/Screens/welcomescreen.dart';
+import 'package:firefly/data/app_settings.dart';
+import 'package:firefly/data/providers.dart';
+import 'Services/SettingsService.dart';
+import 'theme.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations(
-    [
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]
-  );
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
   await settings.init();
 
+  final container = ProviderContainer();
+  final db = container.read(dbProvider);
+
+  // zapisz nazwę urządzenia tylko wtedy, gdy jeszcze jej nie ma
+  if (await db.getPref('deviceName') == null) {
+    try {
+      final info = await DeviceInfoPlugin().androidInfo;
+      await db.setPref('deviceName', '${info.manufacturer} ${info.model}');
+    } catch (_) {}
+  }
+
+  // przywroc zapamietany motyw (System / Light / Dark)
+  container.read(themeNotifierProvider.notifier).setTheme(
+    AppSettings.parseMode(await db.getPref('themeMode')),
+  );
+
+  // automatyczne czyszczenie starych plików (nie blokuje startu)
+  container.read(storageProvider).purgeExpired().catchError((_) => 0);
+
   runApp(
-    const ProviderScope(
-      child: MyApp(),
+    UncontrolledProviderScope(
+      container: container,
+      child: const MyApp(),
     ),
   );
 }
@@ -36,13 +58,28 @@ class MyApp extends ConsumerStatefulWidget {
 }
 
 class _MyAppState extends ConsumerState<MyApp> {
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
-
+    // Messenger wie, czy aplikacja jest na pierwszym planie (potwierdzenia odczytu, banery)
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (s) => ref
+          .read(messengerProvider.notifier)
+          .setForeground(s == AppLifecycleState.resumed),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Uruchom Messengera od razu, zeby lacza i wykrywanie dzialaly od startu
+      ref.read(messengerProvider);
       requestPermissions();
     });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<void> requestPermissions() async {
@@ -61,15 +98,51 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeNotifierProvider);
+    final textScale = ref.watch(appSettingsProvider.select((s) => s.textScale));
+
+    // przychodzace polaczenie otwiera ekran rozmowy
+    ref.listen<CallPhase>(messengerProvider.select((m) => m.call.phase), (prev, next) {
+      if (next == CallPhase.incoming) {
+        appNavigatorKey.currentState?.push(
+          MaterialPageRoute(builder: (_) => const CallScreen()),
+        );
+      }
+    });
 
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: "Firefly",
       theme: FlylorsTheme.light,
       darkTheme: FlylorsTheme.dark,
       themeMode: themeMode,
-      themeAnimationDuration: Duration(milliseconds: 25),
-      home: SafeArea(child: Homescreen()),
+      themeAnimationDuration: const Duration(milliseconds: 25),
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear(textScale)),
+          child: Stack(
+            children: [
+              if (child != null) child,
+              const NoticeOverlay(),
+            ],
+          ),
+        );
+      },
+      home: const _Root(),
     );
+  }
+}
+
+/// Pierwsze uruchomienie -> ekran powitalny, potem ekran glowny.
+class _Root extends ConsumerWidget {
+  const _Root();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appSettingsProvider);
+    if (!s.loaded) return const Scaffold(body: SizedBox.expand());
+    if (!s.onboarded) return const Welcomescreen();
+    return const SafeArea(child: Homescreen());
   }
 }

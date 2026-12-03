@@ -1,10 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SettingsProfile extends StatelessWidget {
-  const new({super.key});
+import 'package:firefly/CustomUI/Avatar.dart';
+import 'package:firefly/Screens/myprofilescreen.dart';
+import 'package:firefly/Services/Format.dart';
+import 'package:firefly/data/providers.dart';
+
+class SettingsProfile extends ConsumerWidget {
+  const SettingsProfile({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final s = ref.watch(appSettingsProvider);
+    final myId = ref.watch(messengerProvider.select((m) => m.myId));
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 20),
@@ -12,32 +22,72 @@ class SettingsProfile extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           InkWell(
-            onTap: () {
-              //   Tutaj funkcja zmieniania profilowego
-            },
+            customBorder: const CircleBorder(),
+            onTap: () => showAvatarSheet(context, ref, s.avatarPath),
             child: Padding(
               padding: const EdgeInsets.all(12.0),
-              child: CircleAvatar(radius: 45),
+              child: FireflyAvatar(
+                id: myId,
+                name: s.username,
+                bytes: readAvatar(s.avatarPath),
+                size: 90,
+              ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: InkWell(
-              onTap: () {
-                //   funkcja edycji nickname
-              },
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.all(8.0),
               child: Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: Row(
                   spacing: 5,
                   children: [
-                    Column(
-                      children: [
-                        const Text("Nickname", style: TextStyle(fontSize: 34)),
-                        const Text("ID-U2nIkal-N3Id", style: TextStyle(fontSize: 14, color: Colors.yellow)),
-                      ],
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          InkWell(
+                            onTap: () => editUsername(context, ref, s.username),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    s.username.isEmpty ? "Nickname" : s.username,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 34),
+                                  ),
+                                ),
+                                const Icon(Icons.edit),
+                              ],
+                            ),
+                          ),
+                          // Tap na ID otwiera profil z kodem QR
+                          InkWell(
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const MyProfileScreen()),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 6,
+                                children: [
+                                  Text(
+                                    myId.isEmpty ? "…" : groupedId(myId),
+                                    style: TextStyle(fontSize: 14, color: scheme.secondary),
+                                  ),
+                                  Icon(Icons.qr_code_2_rounded, size: 18, color: scheme.secondary),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    Icon(Icons.edit)
                   ],
                 ),
               ),

@@ -12,6 +12,9 @@ class SettingsService extends ChangeNotifier {
   bool get haptics => _p.getBool('haptics') ?? true;
   bool get autoReconnect => _p.getBool('autoReconnect') ?? true;
 
+  /// Generyczny odczyt przelacznika (uzywa go Messenger).
+  bool flag(String key, bool def) => _p.getBool(key) ?? def;
+
   Future<void> init() async => _p = await SharedPreferences.getInstance();
 
   Future<void> set(String key, bool value) async {

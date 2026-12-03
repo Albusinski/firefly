@@ -119,10 +119,23 @@ class TransferUiState {
 }
 
 class StorageUsage {
-  const StorageUsage({this.images = 0, this.videos = 0, this.files = 0, this.cachedCount = 0, this.expiredCount = 0, this.exportedCount = 0});
+  const StorageUsage({
+    this.images = 0,
+    this.videos = 0,
+    this.files = 0,
+    this.imageCount = 0,
+    this.videoCount = 0,
+    this.fileCount = 0,
+    this.cachedCount = 0,
+    this.expiredCount = 0,
+    this.exportedCount = 0,
+  });
   final int images;
   final int videos;
   final int files;
+  final int imageCount;
+  final int videoCount;
+  final int fileCount;
   final int cachedCount;
   final int expiredCount;
   final int exportedCount;

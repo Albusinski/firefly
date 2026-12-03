@@ -11,7 +11,7 @@ class Placeholderwidget extends StatelessWidget {
     return Container(
       width: double.infinity,
       height: height,
-      color: Color.fromRGBO(1, 1, 1, 0.23),
+      // color: Color.fromRGBO(1, 1, 1, 0.23),
       margin: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       child: child,
     );

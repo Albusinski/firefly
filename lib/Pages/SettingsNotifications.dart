@@ -1,36 +1,24 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:firefly/Model/models.dart';
 import 'package:firefly/Services/SettingsService.dart';
+import 'package:firefly/data/providers.dart';
 
-//Tymczasowy model wyciszonego czatu (do podmiany na prawdziwy)
-class _MutedChat {
-  final String id;
-  final String title;
-
-  const _MutedChat(this.id, this.title);
-}
-
-class Settingsnotifications extends StatefulWidget {
+class Settingsnotifications extends ConsumerStatefulWidget {
   const Settingsnotifications({super.key});
 
   @override
-  State<Settingsnotifications> createState() => _SettingsnotificationsState();
+  ConsumerState<Settingsnotifications> createState() => _SettingsnotificationsState();
 }
 
-class _SettingsnotificationsState extends State<Settingsnotifications> {
-  // --- DANE TESTOWE ---
-  final List<_MutedChat> _muted = [
-    const _MutedChat("1", "Grupa niggowców"),
-    const _MutedChat("2", "Aurelian Kowalnikow"),
-  ];
-
-  void _unmute(_MutedChat x) {
-    setState(() => _muted.remove(x));
-    // tu później: msgr.setMuted(x.id, false)
-  }
-
+class _SettingsnotificationsState extends ConsumerState<Settingsnotifications> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final msgr = ref.read(messengerProvider.notifier);
+    final muted = (ref.watch(chatsProvider).value ?? const <ChatListItem>[])
+        .where((x) => x.muted)
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -70,7 +58,7 @@ class _SettingsnotificationsState extends State<Settingsnotifications> {
 
             // --- WYCISZONE CZATY ---
             const _SectionHeader("MUTED CHATS"),
-            if (_muted.isEmpty)
+            if (muted.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
@@ -79,28 +67,28 @@ class _SettingsnotificationsState extends State<Settingsnotifications> {
                 ),
               )
             else
-              for (final x in _muted)
+              for (final x in muted)
                 ListTile(
                   leading: const Icon(Icons.notifications_off_rounded),
                   title: Text(x.title),
                   trailing: OutlinedButton(
-                    onPressed: () => _unmute(x),
+                    onPressed: () => msgr.setMuted(x.id, false),
                     child: const Text("Unmute"),
                   ),
                 ),
 
             // --- NOTKA ---
-            // Padding(
-            //   padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-            //   child: Text(
-            //     "Firefly talks directly to nearby devices, so messages arrive while the app is open and connected.",
-            //     style: TextStyle(
-            //       fontSize: 12.5,
-            //       height: 1.5,
-            //       color: scheme.onSurfaceVariant,
-            //     ),
-            //   ),
-            // ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+              child: Text(
+                "Firefly talks directly to nearby devices, so messages arrive while the app is open and connected.",
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           ],
         ),
       ),
