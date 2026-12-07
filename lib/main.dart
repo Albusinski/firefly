@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
-
 import 'package:firefly/CustomUI/NoticeOverlay.dart';
 import 'package:firefly/Model/models.dart';
 import 'package:firefly/Screens/callscreen.dart';
@@ -13,6 +12,9 @@ import 'package:firefly/data/app_settings.dart';
 import 'package:firefly/data/providers.dart';
 import 'Services/SettingsService.dart';
 import 'theme.dart';
+
+final GlobalKey<NavigatorState> appNavigatorKey =
+GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,9 +37,14 @@ Future<void> main() async {
   }
 
   // przywroc zapamietany motyw (System / Light / Dark)
+  final prefs = <String, String>{
+    'themeMode': await db.getPref('themeMode') ?? 'system',
+  };
+
   container.read(themeNotifierProvider.notifier).setTheme(
-    AppSettings.parseMode(await db.getPref('themeMode')),
+    AppSettings.from(prefs).themeMode,
   );
+
 
   // automatyczne czyszczenie starych plików (nie blokuje startu)
   container.read(storageProvider).purgeExpired().catchError((_) => 0);
@@ -98,7 +105,7 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeNotifierProvider);
-    final textScale = ref.watch(appSettingsProvider.select((s) => s.textScale));
+    final textScale = ref.watch(settingsProvider.select((s) => s.textScale));
 
     // przychodzace polaczenie otwiera ekran rozmowy
     ref.listen<CallPhase>(messengerProvider.select((m) => m.call.phase), (prev, next) {
@@ -140,7 +147,7 @@ class _Root extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appSettingsProvider);
+    final s = ref.watch(settingsProvider);
     if (!s.loaded) return const Scaffold(body: SizedBox.expand());
     if (!s.onboarded) return const Welcomescreen();
     return const SafeArea(child: Homescreen());

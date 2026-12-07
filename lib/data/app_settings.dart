@@ -8,6 +8,14 @@ class AppSettings {
     this.username = '',
     this.bio = '',
     this.avatarPath,
+    this.readReceipts = true,
+    this.shareProfile = true,
+    this.discoverable = true,
+    this.autoReconnect = true,
+    this.banners = true,
+    this.haptics = true,
+    this.systemNotifications = true,
+    this.notificationPreviews = true,
   });
 
   final bool loaded;
@@ -16,22 +24,36 @@ class AppSettings {
   final String username;
   final String bio;
   final String? avatarPath;
+  final bool readReceipts;
+  final bool shareProfile;
+  final bool discoverable;
+  final bool autoReconnect;
+  final bool banners;
+  final bool haptics;
+  final bool systemNotifications;
+  final bool notificationPreviews;
 
   bool get onboarded => username.trim().isNotEmpty;
 
-  static ThemeMode parseMode(String? mode) =>
-      mode == 'light' ? ThemeMode.light : (mode == 'dark' ? ThemeMode.dark : ThemeMode.system);
-
-  static String modeName(ThemeMode m) => m == ThemeMode.light ? 'light' : (m == ThemeMode.dark ? 'dark' : 'system');
+  static bool _b(Map<String, String> p, String k, bool d) => p[k] == null ? d : p[k] == 'true';
 
   factory AppSettings.from(Map<String, String> p) {
+    final mode = p['themeMode'];
     return AppSettings(
       loaded: true,
-      themeMode: parseMode(p['themeMode']),
+      themeMode: mode == 'light' ? ThemeMode.light : (mode == 'dark' ? ThemeMode.dark : ThemeMode.system),
       textScale: double.tryParse(p['textScale'] ?? '') ?? 1.0,
       username: p['username'] ?? '',
       bio: p['bio'] ?? '',
       avatarPath: (p['avatarPath'] == null || p['avatarPath']!.isEmpty) ? null : p['avatarPath'],
+      readReceipts: _b(p, 'readReceipts', true),
+      shareProfile: _b(p, 'shareProfile', true),
+      discoverable: _b(p, 'discoverable', true),
+      autoReconnect: _b(p, 'autoReconnect', true),
+      banners: _b(p, 'banners', true),
+      haptics: _b(p, 'haptics', true),
+      systemNotifications: _b(p, 'systemNotifications', true),
+      notificationPreviews: _b(p, 'notificationPreviews', true),
     );
   }
 }

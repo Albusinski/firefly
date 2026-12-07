@@ -54,8 +54,7 @@ class _SettingsNetworkState extends ConsumerState<SettingsNetwork> {
     const green = Colors.green;
     final ms = ref.watch(messengerProvider);
     final msgr = ref.read(messengerProvider.notifier);
-    final savedName = ref.watch(deviceNameProvider);
-    final deviceName = ms.deviceName.isNotEmpty ? ms.deviceName : savedName;
+    final deviceName = ms.deviceName;
     final wifiEnabled = ms.wifiEnabled;
     final contacts = ref.watch(contactsProvider).value ?? const <ContactRow>[];
     final links = contacts.where((x) => ms.online.contains(x.id)).toList();
@@ -72,7 +71,6 @@ class _SettingsNetworkState extends ConsumerState<SettingsNetwork> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            // --- WI-FI ---
             ListTile(
               leading: const Icon(Icons.wifi_rounded),
               title: const Text("Wi-Fi"),

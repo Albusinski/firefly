@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:firefly/CustomUI/Avatar.dart';
 import 'package:firefly/CustomUI/Dialogs.dart';
@@ -85,7 +84,7 @@ class MyProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final s = ref.watch(appSettingsProvider);
+    final s = ref.watch(settingsProvider);
     final myId = ref.watch(messengerProvider.select((m) => m.myId));
     final avatar = readAvatar(s.avatarPath);
 
@@ -213,47 +212,6 @@ class MyProfileScreen extends ConsumerWidget {
                         Clipboard.setData(ClipboardData(text: myId));
                         showToast(context, 'FIREFLY ID copied');
                       },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // --- QR ---
-            Card(
-              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Column(
-                  children: [
-                    if (myId.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: QrImageView(
-                          data: 'firefly://id/$myId?name=${Uri.encodeComponent(s.username)}',
-                          size: 200,
-                          padding: EdgeInsets.zero,
-                          backgroundColor: Colors.white,
-                          eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Color(0xFF0E0E11)),
-                          dataModuleStyle: const QrDataModuleStyle(
-                            dataModuleShape: QrDataModuleShape.square,
-                            color: Color(0xFF0E0E11),
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Text(
-                        'This code identifies your device. Friends can compare the ID to verify they are really talking to you.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12.5, height: 1.45, color: scheme.onSurfaceVariant),
-                      ),
                     ),
                   ],
                 ),

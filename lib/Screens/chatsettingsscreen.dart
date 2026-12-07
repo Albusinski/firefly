@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:firefly/CustomUI/Avatar.dart';
 import 'package:firefly/CustomUI/Dialogs.dart';
-import 'package:firefly/CustomUI/MediaFilesSection.dart';
+// import 'package:firefly/CustomUI/MediaFilesSection.dart';
 import 'package:firefly/Screens/callscreen.dart';
 import 'package:firefly/Services/Format.dart';
 import 'package:firefly/data/db/database.dart';
@@ -421,7 +421,7 @@ class _ChatSettingsScreenState extends ConsumerState<ChatSettingsScreen> {
             ),
 
             const SizedBox(height: 20),
-            MediaTabContent(convId: id, showMedia: showMedia),
+            // MediaTabContent(convId: id, showMedia: showMedia),
           ],
         ),
       ),
