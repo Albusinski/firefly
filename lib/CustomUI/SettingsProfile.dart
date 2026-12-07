@@ -12,7 +12,7 @@ class SettingsProfile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final s = ref.watch(appSettingsProvider);
+    final s = ref.watch(settingsProvider);
     final myId = ref.watch(messengerProvider.select((m) => m.myId));
 
     return Container(

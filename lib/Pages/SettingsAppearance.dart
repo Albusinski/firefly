@@ -50,7 +50,7 @@ class _ThemepickerState extends State<Themepicker> {
     return Consumer(
       builder: (context, ref, child) {
         final selectedTheme = ref.watch(themeNotifierProvider);
-        final s = ref.watch(appSettingsProvider);
+        final s = ref.watch(settingsProvider);
         final scheme = Theme.of(context).colorScheme;
         final scale = _scale ?? s.textScale;
 
@@ -104,7 +104,7 @@ class _ThemepickerState extends State<Themepicker> {
                     // zapamietaj wybor miedzy uruchomieniami
                     ref
                         .read(dbProvider)
-                        .setPref('themeMode', AppSettings.modeName(value.first));
+                        .setPref('themeMode', value.first.name);
                   },
                 ),
               ),

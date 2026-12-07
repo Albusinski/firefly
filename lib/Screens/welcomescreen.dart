@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:firefly/Services/Permissions.dart';
+import 'package:firefly/core/permissions.dart';
 import 'package:firefly/data/providers.dart';
 
 /// Pierwsze uruchomienie: wybór nazwy użytkownika (bez niej nikt Cię nie zobaczy w pobliżu).
